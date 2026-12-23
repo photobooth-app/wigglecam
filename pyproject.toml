@@ -63,7 +63,7 @@ dev = [
   "pytest-asyncio",
   "coverage[toml]",
   "numpy",
-  "basedpyright",
+  "ty",
   "poethepoet",
   # "picamera2; sys_platform == 'linux'", # need to install apt libcap-dev, used during dev only
 ]
@@ -72,7 +72,7 @@ dev = [
 # uv does not yet support [tool.pdm.scripts], so we skip this for now... https://github.com/astral-sh/uv/issues/5903
 [tool.poe.tasks]
 lint = [
-  { cmd = "uv run basedpyright" },
+  { cmd = "uv run ty check" },
   { cmd = "uv run ruff check" },
   { cmd = "uv run ruff format --check" },
 ]
@@ -86,11 +86,8 @@ benchmark = [
 list_outdated = [{ cmd = "uv pip list --outdated" }]
 
 
-[tool.basedpyright]
-venvPath = "."
-venv = ".venv"
-ignore = ["./experimental/"]
-typeCheckingMode = "standard"
+[tool.ty.src]
+exclude = ["experimental/**"]
 
 
 [tool.ruff]

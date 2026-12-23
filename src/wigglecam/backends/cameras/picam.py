@@ -4,10 +4,10 @@ import logging
 import uuid
 
 from libcamera import Transform, controls  # type: ignore
-from picamera2 import Picamera2
-from picamera2.devices.imx708 import IMX708
-from picamera2.encoders import MJPEGEncoder, Quality
-from picamera2.outputs.output import Output
+from picamera2 import Picamera2  # type: ignore
+from picamera2.devices.imx708 import IMX708  # type: ignore
+from picamera2.encoders import MJPEGEncoder, Quality  # type: ignore
+from picamera2.outputs.output import Output  # type: ignore
 
 from ...config.camera_picamera2 import CfgCameraPicamera2
 from ...dto import ImageMessage
