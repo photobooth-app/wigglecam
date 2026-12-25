@@ -17,7 +17,7 @@ jobs:
       - name: Set up Python and uv
         uses: astral-sh/setup-uv@v10.4.2
         with:
-          python-version: '3.15'
+          python-version: '3.14'
           enable-cache: true
 
       - name: install the picamera2 prereqisites

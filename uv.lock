@@ -1134,7 +1134,7 @@ requires-dist = [
     { name = "pillow", marker = "extra == 'node'", specifier = ">=12.1.1" },
     { name = "pydantic", marker = "extra == 'node'" },
     { name = "pydantic-settings", marker = "extra == 'node'" },
-    { name = "pynng", marker = "extra == 'node'" },
+    { name = "pynng", marker = "extra == 'node'", specifier = "~=0.9.0" },
 ]
 provides-extras = ["node", "demohub"]
 
