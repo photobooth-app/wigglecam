@@ -17,7 +17,7 @@ jobs:
       - name: Set up Python and uv
         uses: astral-sh/setup-uv@v10.3.3
         with:
-          python-version: '3.14'
+          python-version: '3.15'
           enable-cache: true
 
       - name: install the picamera2 prereqisites
@@ -27,7 +27,6 @@ jobs:
 
       - name: install the project
         run: |
-          uv add picamera2 # install from pypi in hosted env for proper linting.
           uv sync --all-extras --dev
           
       - name: Run linter
