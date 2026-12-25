@@ -1,5 +1,6 @@
 import abc
-import uuid
+
+from ....dto import TriggerMessage
 
 
 class TriggerInput(abc.ABC):
@@ -8,5 +9,5 @@ class TriggerInput(abc.ABC):
         """Base init to setup a trigger for hq captures"""
 
     @abc.abstractmethod
-    async def receive_job_id(self) -> uuid.UUID:
-        """this method is awaited for to return a job_id, when an id is received, this is the trigger"""
+    async def receive_trigger(self) -> TriggerMessage:
+        """this method is awaited for to return the next trigger"""

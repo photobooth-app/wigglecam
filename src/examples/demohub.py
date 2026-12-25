@@ -1,12 +1,13 @@
 import asyncio
 import os
+import time
 import uuid
 
 import cv2
 import numpy as np
 import pynng
 
-from wigglecam.dto import ImageMessage
+from wigglecam.dto import ImageMessage, TriggerMessage
 
 DEVICES = [
     ("localhost", 5550),  # connect to, base-port
@@ -72,7 +73,8 @@ async def main():
 
             # Eindeutige ID für diese Umfrage
             job_uuid = uuid.uuid4()
-            await pub_trigger.asend(job_uuid.bytes)
+            # the next frame, if the clocks of the devices agree with the clock of this computer
+            await pub_trigger.asend(TriggerMessage(job_uuid, capture_after=time.time_ns()).to_bytes())
 
             job_folder = os.path.join(base_dir, f"job_{job_uuid}")
             os.makedirs(job_folder, exist_ok=True)

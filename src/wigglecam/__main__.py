@@ -23,10 +23,12 @@ CAMERA_CLASSES = ["Virtual", "Picam"]
 # --- Backend Factory ---------------------------------------------------
 
 
-def camera_factory(class_name: str, device_id: int, output_lores: CameraOutput, output_hires: CameraOutput) -> CameraBackend:
+def camera_factory(
+    class_name: str, device_id: int, output_lores: CameraOutput, output_hires: CameraOutput, output_frames: CameraOutput
+) -> CameraBackend:
     module_path = f".backends.cameras.{class_name.lower()}"
     module = importlib.import_module(module_path, __package__)
-    return getattr(module, class_name)(device_id, output_lores, output_hires)
+    return getattr(module, class_name)(device_id, output_lores, output_hires, output_frames)
 
 
 def resolve_class_name(cli_value: str, registry: list[str]) -> str:
@@ -83,19 +85,21 @@ def main(args=None, run_app: bool = True):
     port_input_trigger = args.base_port
     port_output_lores = args.base_port + 1
     port_output_hires = args.base_port + 2
+    port_output_frames = args.base_port + 3
 
     input_trigger = PynngTriggerInput(f"tcp://{args.bind_ip}:{port_input_trigger}")
     output_lores = PynngCameraOutput(f"tcp://{args.bind_ip}:{port_output_lores}")
     output_hires = PynngCameraOutput(f"tcp://{args.bind_ip}:{port_output_hires}")
+    output_frames = PynngCameraOutput(f"tcp://{args.bind_ip}:{port_output_frames}")
 
     camera_class = resolve_class_name(args.camera, CAMERA_CLASSES)
-    camera = camera_factory(camera_class, args.device_id, output_lores, output_hires)
+    camera = camera_factory(camera_class, args.device_id, output_lores, output_hires, output_frames)
 
     camera_app = CameraApp(camera, input_trigger)
 
     logger.info(f"Device Id: {args.device_id}")
     logger.info(f"Camera Backend: {camera_class}")
-    logger.info(f"Service bound to {args.bind_ip} and ports [{port_input_trigger},{port_output_lores},{port_output_hires}]")
+    logger.info(f"Service bound to {args.bind_ip} and ports [{port_input_trigger},{port_output_lores},{port_output_hires},{port_output_frames}]")
 
     try:
         if run_app:
