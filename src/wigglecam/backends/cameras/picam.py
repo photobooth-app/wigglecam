@@ -33,6 +33,7 @@ class PicameraEncoderOutputAdapter(Output):
 
 class Picam(CameraBackend):
     FRAME_TIMEOUT = 2.5  # seconds to wait for the frame of a photo
+    STALL_TIMEOUT = 5  # seconds without any frame until the camera is given up
     CLOCK_JUMP = 50_000_000  # ns, smaller corrections of the clock do not disturb the synchronization
 
     def __init__(self, device_id: int, output_lores: CameraOutput, output_hires: CameraOutput, output_frames: CameraOutput):
@@ -41,6 +42,7 @@ class Picam(CameraBackend):
 
         self.__picamera2: Picamera2 | None = None
         self.__frames: FrameSelector[tuple[CompletedRequest, int]] = FrameSelector()
+        self.__frames_received = 0
         self.__picamera2_output_lores = PicameraEncoderOutputAdapter(device_id, self._output_lores)
 
         logger.info(f"Picamera2Backend initialized, {device_id=}, listening for subs")
@@ -74,8 +76,16 @@ class Picam(CameraBackend):
     def _on_frame(self, request: CompletedRequest):
         """called by picamera2 in its own thread for every frame"""
         metadata = request.get_metadata()
-        timestamp = metadata["FrameWallClock"]
-        frame_duration = metadata["FrameDuration"] * 1000
+        try:
+            timestamp = metadata["FrameWallClock"]
+            frame_duration = metadata["FrameDuration"] * 1000
+            exposure_time = metadata["ExposureTime"] * 1000
+        except KeyError as exc:
+            # seen after the camera failed. An exception would end the thread of picamera2 and no frame would follow.
+            logger.warning(f"ignoring a frame without {exc}")
+            return
+
+        self.__frames_received += 1
 
         def take():
             request.acquire()  # released after encoding
@@ -89,10 +99,24 @@ class Picam(CameraBackend):
                 is_sync_server=self.__config.software_sync == "server",
                 timestamp=timestamp,
                 frame_duration=frame_duration,
-                exposure_time=metadata["ExposureTime"] * 1000,
+                exposure_time=exposure_time,
                 sent=time.time_ns(),
             ).to_bytes()
         )
+
+    async def _supervise_frames(self):
+        """A failed camera, for example after a frontend timeout of libcamera, delivers no frames anymore and does not
+        recover by itself. Only a new process helps."""
+        steps = 5
+        missed, received = 0, self.__frames_received
+
+        # counted in steps instead of measuring the time, so a process that was suspended can receive frames again first
+        while missed < steps:
+            await asyncio.sleep(self.STALL_TIMEOUT / steps)
+            missed = missed + 1 if received == self.__frames_received else 0
+            received = self.__frames_received
+
+        raise RuntimeError(f"no frames from the camera for {self.STALL_TIMEOUT}s. If this happens again, check the camera cable.")
 
     async def _supervise_clock(self):
         """libcamera compares the system clocks of the nodes to synchronize the frames. If the clock is set back, it gets
@@ -208,8 +232,12 @@ class Picam(CameraBackend):
 
         logger.debug(f"{self.__module__} started")
 
+        supervisors = [self._supervise_frames()]
+
         if self.__config.software_sync != "off":
             logger.info("the node is configured to sync. ensure there is 1 server to sync to!")
             # The captures are synchronized by libcamera in the background. Whether there is a server is not supervised here,
             # the app compares the timestamps of the photos.
-            await self._supervise_clock()
+            supervisors.append(self._supervise_clock())
+
+        await asyncio.gather(*supervisors)

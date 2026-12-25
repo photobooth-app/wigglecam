@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import importlib
 import logging
+import os
 import sys
 
 from .app import CameraApp
@@ -106,6 +107,11 @@ def main(args=None, run_app: bool = True):
             asyncio.run(camera_app.run())
     except KeyboardInterrupt:
         print("Exit app.")
+    except Exception as exc:
+        logger.critical(f"the node failed and exits, so it can be restarted: {exc}", exc_info=True)
+        logging.shutdown()
+        # not sys.exit(): cleaning up a camera that does not respond can hang, and a hanging node is not restarted
+        os._exit(1)
 
 
 if __name__ == "__main__":

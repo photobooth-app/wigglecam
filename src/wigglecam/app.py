@@ -15,10 +15,6 @@ class CameraApp:
         self.__camera = camera
         self.__trigger_input = trigger_input
 
-    async def setup(self):
-        asyncio.create_task(self.__camera.run())
-        # asyncio.create_task(self.__trigger.run())
-
     async def job_task(self):
         while True:
             try:
@@ -32,5 +28,5 @@ class CameraApp:
             logger.info("job completed")
 
     async def run(self):
-        await self.setup()
-        await asyncio.gather(self.job_task())
+        # an error of the camera ends the app
+        await asyncio.gather(self.__camera.run(), self.job_task())
