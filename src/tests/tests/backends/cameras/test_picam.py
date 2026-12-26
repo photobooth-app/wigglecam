@@ -7,6 +7,7 @@ import logging
 import sys
 import threading
 import time
+import uuid
 from types import ModuleType
 from unittest.mock import AsyncMock, MagicMock
 
@@ -15,7 +16,7 @@ import pytest
 from wigglecam.app import CameraApp
 from wigglecam.backends.cameras.output.base import CameraOutput
 from wigglecam.backends.triggers.input.base import TriggerInput
-from wigglecam.dto import TriggerMessage
+from wigglecam.dto import ImageMessage, TriggerMessage
 
 STALL_TIMEOUT = 0.5
 FRAME = {"FrameWallClock": 0, "FrameDuration": 20_000, "ExposureTime": 10_000}
@@ -27,6 +28,7 @@ class FakePicamera2:
     """Calls post_callback from its own thread like picamera2. An exception in the callback ends that thread for good."""
 
     frames = iter(())  # metadata of the requests the camera returns, nothing comes after the last one
+    requests: list[MagicMock] = []  # what the camera returned
 
     def __init__(self, camera_num: int = 0):
         self.post_callback = MagicMock()  # replaced by the backend
@@ -52,6 +54,10 @@ class FakePicamera2:
             time.sleep(0.02)
             request = MagicMock()
             request.get_metadata.return_value = metadata
+            request.save.side_effect = lambda name, buffer, format, start=metadata["FrameWallClock"]: buffer.write(
+                f"{name} {format} {start}".encode()
+            )
+            self.requests.append(request)
             try:
                 self.post_callback(request)
             except Exception:
@@ -86,6 +92,12 @@ def fake_module(name: str, **attributes) -> ModuleType:
     return module
 
 
+def live_frames():
+    """frames that start now, unlike FRAME with its fixed point in time"""
+    for _ in range(200):
+        yield FRAME | {"FrameWallClock": time.time_ns()}
+
+
 @pytest.fixture
 def picam(monkeypatch: pytest.MonkeyPatch):
     fakes = [
@@ -100,6 +112,7 @@ def picam(monkeypatch: pytest.MonkeyPatch):
     ]
     for module in fakes:
         monkeypatch.setitem(sys.modules, module.__name__, module)
+    monkeypatch.setattr(FakePicamera2, "requests", [])
 
     monkeypatch.delitem(sys.modules, "wigglecam.backends.cameras.picam", raising=False)
     module = importlib.import_module("wigglecam.backends.cameras.picam")
@@ -141,6 +154,28 @@ async def test_node_keeps_running_as_long_as_frames_arrive(picam, monkeypatch: p
         await asyncio.wait_for(node(picam, frames_output).run(), timeout=3 * STALL_TIMEOUT)
 
     assert len(frames_output.written) > 10
+
+
+@pytest.mark.asyncio
+async def test_photo_is_taken_from_the_first_frame_after_the_trigger(picam, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setattr(FakePicamera2, "frames", live_frames())
+    hires_output = DummyOutput()
+    camera = picam.Picam(3, DummyOutput(), hires_output, DummyOutput())
+    task = asyncio.create_task(camera.run())
+    trigger = TriggerMessage(uuid.uuid4(), time.time_ns() + 100_000_000)
+
+    await camera.trigger_hires_capture(trigger)
+    task.cancel()
+
+    photo = ImageMessage.from_bytes(hires_output.written[0])
+    starts = [request.get_metadata()["FrameWallClock"] for request in FakePicamera2.requests]
+    assert (photo.device_id, photo.job_id) == (3, trigger.job_id)
+    assert photo.timestamp == min(start for start in starts if start > trigger.capture_after)
+    assert photo.jpg_bytes == f"main jpeg {photo.timestamp}".encode()
+
+    used = [request for request in FakePicamera2.requests if request.acquire.called]
+    assert len(used) == 1
+    used[0].release.assert_called_once()  # the camera needs its buffer back
 
 
 def test_a_failed_node_exits_with_an_error_code(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture):

@@ -124,7 +124,7 @@ log_cli_date_format = "%Y-%m-%d %H:%M:%S"
 [tool.coverage.run]
 # disable couldnt-parse: https://github.com/nedbat/coveragepy/issues/1392
 disable_warnings = ["couldnt-parse"]
-omit = ["test_*.py", "./tests/*"]
+omit = ["test_*.py", "./tests/*", "/usr/*"] # /usr: picamera2 and others of the system python on the Raspberry Pi
 parallel = true
 concurrency = ["thread", "multiprocessing"]
 
